@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>dohyeon.kr 서비스 상태</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7f9; --card:#fff; --text:#1d2430; --muted:#5d6675; --line:#e3e6eb;
+          --ok:#1f8a4c; --ok-bg:#e8f6ee; --plan:#9a6400; --plan-bg:#fff4dc; --down:#b42318; --down-bg:#fdecea; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --card:#1d2128; --text:#e8ebf0; --muted:#a2aab6; --line:#2d333c;
+            --ok:#5ccf8b; --ok-bg:#163223; --plan:#f2c060; --plan-bg:#3a2d10; --down:#ff8a80; --down-bg:#3d1a18; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:16px/1.6 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:48px 20px 64px; }
+  h1 { font-size:15px; font-weight:600; color:var(--muted); margin:0 0 16px; letter-spacing:.01em; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:24px; }
+  .badge { display:inline-flex; align-items:center; gap:8px; font-weight:700; font-size:14px;
+           padding:6px 12px; border-radius:999px; background:var(--ok-bg); color:var(--ok); }
+  .badge::before { content:""; width:8px; height:8px; border-radius:50%; background:currentColor; }
+  [data-state="scheduled"] .badge { background:var(--plan-bg); color:var(--plan); }
+  [data-state="maintenance"] .badge, [data-state="down"] .badge { background:var(--down-bg); color:var(--down); }
+  h2 { font-size:22px; line-height:1.35; margin:16px 0 8px; }
+  p { margin:0 0 12px; }
+  .muted { color:var(--muted); font-size:14px; }
+  dl { margin:20px 0 0; display:grid; grid-template-columns:auto 1fr; gap:8px 16px; font-size:15px; }
+  dt { color:var(--muted); }
+  dd { margin:0; }
+  .host { margin-top:16px; padding:12px 14px; border-radius:10px; background:var(--bg); font-size:14px; }
+  footer { margin-top:20px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main id="root" data-state="loading">
+  <h1>dohyeon.kr 서비스 상태</h1>
+  <section class="card" aria-live="polite">
+    <span class="badge" id="badge">확인하는 중</span>
+    <h2 id="title">상태를 불러오고 있어요</h2>
+    <p id="message"></p>
+    <dl id="details" hidden>
+      <dt id="when-label">시간</dt><dd id="when"></dd>
+      <dt>영향</dt><dd id="services"></dd>
+    </dl>
+    <p class="host" id="host" hidden></p>
+  </section>
+  <footer class="muted"><span id="updated"></span></footer>
+</main>
+<script>
+(function () {
+  var SOURCES = [
+    "https://raw.githubusercontent.com/dohyeon-kr/status/main/status.json",
+    "https://dohyeon-kr.github.io/status/status.json"
+  ];
+  var LABEL = { normal: "정상", scheduled: "점검 예정", maintenance: "점검 중", down: "연결 안 됨" };
+  var DEFAULT_TITLE = {
+    normal: "모든 서비스가 정상이에요",
+    scheduled: "점검이 예정되어 있어요",
+    maintenance: "지금 서버를 점검하고 있어요",
+    down: "서버가 잠시 응답하지 않아요"
+  };
+  var root = document.getElementById("root");
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Served by the fallback Worker on another site's address (dajim.dohyeon.kr, ...)?
+  var h = location.hostname;
+  var onOtherSite = !(h === "status.dohyeon.kr" || /\.github\.io$/.test(h) || h === "localhost" || h === "127.0.0.1" || h === "");
+
+  function fmt(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return "";
+    try {
+      return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric",
+        weekday: "short", hour: "numeric", minute: "2-digit" }).format(d);
+    } catch (e) { return d.toLocaleString(); }
+  }
+  function range(s, e) {
+    var a = s ? fmt(s) : "", b = e ? fmt(e) : "";
+    if (a && b) return a + " ~ " + b;
+    if (a) return a + "부터";
+    if (b) return b + "까지";
+    return "";
+  }
+
+  function render(data) {
+    var state = (data && data.state) || "normal";
+    if (!LABEL[state]) state = "normal";
+    // An end time in the past means the notice is over.
+    if (state !== "normal" && data.end && new Date(data.end) < new Date()) state = "normal";
+    // Reached through another site's address while the notice says normal: an unplanned outage.
+    var shown = (onOtherSite && state !== "maintenance") ? "down" : state;
+    root.setAttribute("data-state", shown);
+    $("badge").textContent = LABEL[shown];
+    var useNotice = state !== "normal" && shown === state;
+    $("title").textContent = (useNotice && data.title) || DEFAULT_TITLE[shown];
+    var msg = (useNotice && data.message) || "";
+    if (!msg && shown === "down") msg = "빨리 고치고 있어요. 잠시 뒤에 다시 들어와 주세요.";
+    if (!msg && shown === "maintenance") msg = "점검이 끝나면 다시 쓸 수 있어요.";
+    $("message").textContent = msg;
+    var when = state !== "normal" ? range(data.start, data.end) : "";
+    var services = state !== "normal" && data.services && data.services.length ? data.services.join(", ") : "";
+    $("when").textContent = when || "-";
+    $("when-label").textContent = state === "maintenance" ? "점검 시간" : "예정 시간";
+    $("services").textContent = services || "-";
+    $("details").hidden = !(when || services);
+    if (onOtherSite) {
+      $("host").hidden = false;
+      $("host").textContent = h + " 에 지금 들어갈 수 없어서 이 안내를 보여 드려요.";
+    }
+    $("updated").textContent = data && data.updated ? "마지막 갱신: " + fmt(data.updated) : "";
+  }
+
+  function load(i) {
+    if (i >= SOURCES.length) { render({ state: "normal" }); return; }
+    var ctrl = "AbortController" in window ? new AbortController() : null;
+    var timer = setTimeout(function () { ctrl && ctrl.abort(); }, 4000);
+    fetch(SOURCES[i] + "?t=" + Date.now(), { cache: "no-store", signal: ctrl && ctrl.signal })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (d) { clearTimeout(timer); render(d); })
+      .catch(function () { clearTimeout(timer); load(i + 1); });
+  }
+  load(0);
+})();
+</script>
+</body>
+</html>

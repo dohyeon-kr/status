@@ -1,0 +1,23 @@
+name: check status.json
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: validate
+        run: |
+          node -e '
+            const d = JSON.parse(require("fs").readFileSync("status.json", "utf8"));
+            const ok = ["normal", "scheduled", "maintenance"];
+            if (!ok.includes(d.state)) throw new Error("state must be one of " + ok.join(", "));
+            for (const k of ["start", "end", "updated"]) {
+              if (d[k] != null && isNaN(Date.parse(d[k]))) throw new Error(k + " is not a date: " + d[k]);
+            }
+            if (d.services != null && !Array.isArray(d.services)) throw new Error("services must be a list");
+            if (d.sites != null && !Array.isArray(d.sites)) throw new Error("sites must be a list");
+            if (d.state !== "normal" && !d.title) throw new Error("title is required when state is not normal");
+            console.log("ok:", d.state);
+          '

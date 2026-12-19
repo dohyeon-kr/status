@@ -1,0 +1,12 @@
+name = "dohyeon-status-fallback"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+# Only hostnames that are proxied (orange cloud) in Cloudflare DNS run this Worker.
+# studio.dohyeon.kr is deliberately NOT here: its DNS stays as it is (owner decision).
+routes = [
+  { pattern = "dajim.dohyeon.kr/*", zone_name = "dohyeon.kr" },
+  { pattern = "judopia.dohyeon.kr/*", zone_name = "dohyeon.kr" },
+  { pattern = "meeting.dohyeon.kr/*", zone_name = "dohyeon.kr" },
+]
