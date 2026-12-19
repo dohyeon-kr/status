@@ -1,7 +1,7 @@
 // Cloudflare Worker: pass every request to the home server; when it does not
 // answer (down, rebooting, nginx 502/503/504), show the status page instead.
 // Runs only on hostnames that are proxied (orange cloud) and listed in routes.
-const STATUS_PAGE = "https://dohyeon-kr.github.io/status/";
+const STATUS_PAGE = "https://status.dohyeon.kr/";
 const ORIGIN_DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 530]);
 
 export default {

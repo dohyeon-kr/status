@@ -38,10 +38,12 @@ dohyeon.kr 서비스 상태 페이지예요. 집 서버가 꺼져도 보이도�
 
 `worker/worker.js`는 Cloudflare Worker예요. 요청을 집 서버로 그대로 보내고, 서버가 응답하지 않거나 502·503·504·52x를 돌려주면 이 상태 페이지를 503으로 보여 줘요. API 요청에는 503 JSON을 줘요.
 
-켜려면 Cloudflare에 오너 로그인이 필요해요(무료 플랜 안에서 돼요).
+2026-12-19에 켰어요(Cloudflare 계정의 Worker `dohyeon-status-fallback`).
 
-1. DNS: `status` CNAME → `dohyeon-kr.github.io` (DNS only). 그다음 저장소 Settings → Pages → Custom domain에 `status.dohyeon.kr`.
-2. DNS: `dajim`, `judopia`, `meeting` 레코드를 프록시(주황 구름)로 바꿔요. 지금은 와일드카드 DDNS CNAME이라, 세 이름에 `dohyeon.chickenkiller.com` CNAME을 만들고 프록시를 켜요. SSL/TLS 모드는 Full (strict).
-   `studio.dohyeon.kr`은 건드리지 않아요(오너 결정).
-3. Worker 배포: `cd worker && npx wrangler login && npx wrangler deploy`. 무료 한도는 하루 10만 요청이에요. 대시보드의 Worker 경로에서 한도를 넘으면 그냥 통과(Fail open)하게 둬요.
-4. 서버 nginx는 Cloudflare 뒤에서도 실제 방문자 IP를 보도록 `/etc/nginx/conf.d/cloudflare-realip.conf`를 이미 켜 두었어요.
+- DNS: `status` CNAME → `dohyeon-kr.github.io` (DNS only), Pages 커스텀 도메인·HTTPS 강제 켬.
+- DNS: `dajim`, `judopia`, `meeting` CNAME → `dohyeon.chickenkiller.com` (프록시). 다른 이름은 와일드카드(DNS only) 그대로, `studio.dohyeon.kr`도 그대로예요.
+- Worker 경로: `dajim.dohyeon.kr/*`, `judopia.dohyeon.kr/*`, `meeting.dohyeon.kr/*`.
+- 서버 nginx는 `/etc/nginx/conf.d/cloudflare-realip.conf`로 실제 방문자 IP를 봐요.
+- 되돌리기: 세 프록시 레코드를 지우면 와일드카드(DNS only)로 돌아가요. Worker 경로도 같이 지워요.
+- 주의: Cloudflare 무료 플랜은 원본 응답을 100초까지만 기다려요(넘으면 524 → 이 Worker가 503을 줘요). 업로드 한도는 100MB예요.
+- 코드를 바꾸면 `worker.js`를 다시 올려요(`npx wrangler deploy` 또는 Cloudflare API로 같은 이름 스크립트 PUT).
